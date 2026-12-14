@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "gammautility",
+  "version": "${version}",
+  "name": "Gamma Utility",
+  "description": "Gamma brightness toggle and customizable client-side macro studio.",
+  "authors": ["Gamma Utility"],
+  "environment": "client",
+  "entrypoints": { "client": ["com.gammautility.client.GammaUtilityClient"] },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
