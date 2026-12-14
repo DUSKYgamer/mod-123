@@ -3,9 +3,13 @@ name: Gamma Utility Build
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
+
   pull_request:
-    branches: [ "main" ]
+    branches:
+      - main
+
   workflow_dispatch:
 
 permissions:
@@ -17,26 +21,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Download source code
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      # Install Java 21
+      - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
+      # Setup Gradle 9.2.0
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.14.3'
+          gradle-version: '9.2.0'
 
-      - name: Check Java Version
+      # Verify Java
+      - name: Check Java
         run: java -version
 
-      - name: Build with Gradle
+      # Verify Gradle
+      - name: Check Gradle
+        run: gradle --version
+
+      # Build Mod
+      - name: Build Gamma Utility
         run: gradle build --no-daemon
 
+      # Upload JAR
       - name: Upload Gamma Utility JAR
         uses: actions/upload-artifact@v4
         if: success()
