@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -39,12 +40,10 @@ public final class GammaUtilityClient implements ClientModInitializer {
 
     private static boolean gammaEnabled = false;
     private static double previousGamma = 0.5D;
-
     private static boolean rightAltWasDown = false;
 
     private static final Path CONFIG =
-            FabricLoader.getInstance()
-                    .getConfigDir()
+            FabricLoader.getInstance().getConfigDir()
                     .resolve("gammautility.properties");
 
     private static final List<MacroProfile> MACROS = new ArrayList<>();
@@ -53,14 +52,12 @@ public final class GammaUtilityClient implements ClientModInitializer {
 
     private static int actionIndex = 0;
     private static int waitTicks = 0;
-
     private static boolean actionPressed = false;
 
     private static InputUtil.Key activeInput;
 
     @Override
     public void onInitializeClient() {
-
         loadConfig();
 
         gammaKey = KeyBindingHelper.registerKeyBinding(
@@ -77,30 +74,21 @@ public final class GammaUtilityClient implements ClientModInitializer {
         );
     }
 
-    // --------------------------------------------------
     // MAIN TICK
-    // --------------------------------------------------
 
     private static void tick(MinecraftClient client) {
-
-        if (client.getWindow() == null) {
-            return;
-        }
+        if (client.getWindow() == null) return;
 
         long window = client.getWindow().getHandle();
 
         boolean rightAlt =
-                GLFW.glfwGetKey(
-                        window,
-                        GLFW.GLFW_KEY_RIGHT_ALT
-                ) == GLFW.GLFW_PRESS;
+                GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_ALT)
+                        == GLFW.GLFW_PRESS;
 
         // RIGHT ALT ALONE OPENS MACRO STUDIO
         if (rightAlt && !rightAltWasDown
                 && client.currentScreen == null) {
-
             stopMacro();
-
             client.setScreen(new MacroStudioScreen());
         }
 
@@ -108,34 +96,24 @@ public final class GammaUtilityClient implements ClientModInitializer {
 
         // GAMMA TOGGLE
         while (gammaKey.wasPressed()) {
-
             toggleGamma(client);
         }
 
-        // Stop macro when screen is open or player is unavailable
         if (client.currentScreen != null || client.player == null) {
-
             stopMacro();
             return;
         }
 
         // MACRO ACTIVATION
         for (MacroProfile macro : MACROS) {
-
             boolean down =
-                    GLFW.glfwGetKey(
-                            window,
-                            macro.triggerKey
-                    ) == GLFW.GLFW_PRESS;
+                    GLFW.glfwGetKey(window, macro.triggerKey)
+                            == GLFW.GLFW_PRESS;
 
             if (down && !macro.triggerWasDown) {
-
                 if (runningMacro == macro && macro.repeat) {
-
                     stopMacro();
-
                 } else if (runningMacro == null) {
-
                     startMacro(macro);
                 }
             }
@@ -144,102 +122,65 @@ public final class GammaUtilityClient implements ClientModInitializer {
         }
 
         if (runningMacro != null) {
-
             advanceMacro();
         }
     }
 
-    // --------------------------------------------------
     // GAMMA
-    // --------------------------------------------------
 
     private static void toggleGamma(MinecraftClient client) {
-
         if (!gammaEnabled) {
-
-            previousGamma =
-                    client.options.getGamma().getValue();
-
+            previousGamma = client.options.getGamma().getValue();
             client.options.getGamma().setValue(100.0D);
-
             gammaEnabled = true;
-
         } else {
-
             client.options.getGamma().setValue(previousGamma);
-
             gammaEnabled = false;
         }
     }
 
-    // --------------------------------------------------
     // MACRO PLAYBACK
-    // --------------------------------------------------
 
     private static void startMacro(MacroProfile macro) {
-
-        if (macro.actions.isEmpty()) {
-            return;
-        }
+        if (macro.actions.isEmpty()) return;
 
         runningMacro = macro;
-
         actionIndex = 0;
         waitTicks = 0;
         actionPressed = false;
     }
 
     private static void advanceMacro() {
-
-        if (runningMacro == null) {
-            return;
-        }
+        if (runningMacro == null) return;
 
         if (waitTicks > 0) {
-
             waitTicks--;
             return;
         }
 
-        // RELEASE PREVIOUS INPUT
         if (actionPressed) {
-
             if (activeInput != null) {
-
-                KeyBinding.setKeyPressed(
-                        activeInput,
-                        false
-                );
+                KeyBinding.setKeyPressed(activeInput, false);
             }
 
             activeInput = null;
-
             actionPressed = false;
-
             actionIndex++;
 
             if (actionIndex >= runningMacro.actions.size()) {
-
                 if (runningMacro.repeat) {
-
                     actionIndex = 0;
-
                 } else {
-
                     runningMacro = null;
                     return;
                 }
             }
 
             waitTicks = delayTicks(runningMacro);
-
             return;
         }
 
-        // PRESS NEXT INPUT
-        String action =
-                runningMacro.actions.get(actionIndex);
-
+        String action = runningMacro.actions.get(actionIndex);
         String[] parts = action.split(":", 2);
 
         if (parts.length != 2) {
@@ -248,7 +189,6 @@ public final class GammaUtilityClient implements ClientModInitializer {
         }
 
         try {
-
             int code = Integer.parseInt(parts[1]);
 
             boolean mouse = parts[0].equals("M");
@@ -259,24 +199,16 @@ public final class GammaUtilityClient implements ClientModInitializer {
                             : InputUtil.Type.KEYSYM
             ).createFromCode(code);
 
-            KeyBinding.setKeyPressed(
-                    activeInput,
-                    true
-            );
-
+            KeyBinding.setKeyPressed(activeInput, true);
             actionPressed = true;
 
         } catch (Exception e) {
-
             stopMacro();
         }
     }
 
     private static int delayTicks(MacroProfile macro) {
-
-        // Minecraft client tick is approximately 50 ms.
-        // Sub-tick timing cannot be guaranteed by this playback system.
-
+        // Tick-based playback has approximately 50 ms resolution.
         int min = Math.max(
                 1,
                 (int) Math.ceil(macro.minDelayMs / 50.0)
@@ -288,7 +220,6 @@ public final class GammaUtilityClient implements ClientModInitializer {
         );
 
         if (macro.randomDelay) {
-
             return ThreadLocalRandom.current()
                     .nextInt(min, max + 1);
         }
@@ -297,31 +228,20 @@ public final class GammaUtilityClient implements ClientModInitializer {
     }
 
     private static void stopMacro() {
-
         if (activeInput != null) {
-
-            KeyBinding.setKeyPressed(
-                    activeInput,
-                    false
-            );
+            KeyBinding.setKeyPressed(activeInput, false);
         }
 
         activeInput = null;
-
         actionPressed = false;
-
         runningMacro = null;
-
         actionIndex = 0;
         waitTicks = 0;
     }
 
-    // --------------------------------------------------
     // SAVE CONFIG
-    // --------------------------------------------------
 
     private static void saveConfig() {
-
         Properties properties = new Properties();
 
         properties.setProperty(
@@ -335,105 +255,56 @@ public final class GammaUtilityClient implements ClientModInitializer {
         );
 
         for (int i = 0; i < MACROS.size(); i++) {
-
             MacroProfile macro = MACROS.get(i);
-
             String key = "macro." + i + ".";
 
-            properties.setProperty(
-                    key + "name",
-                    macro.name
-            );
-
-            properties.setProperty(
-                    key + "trigger",
-                    Integer.toString(macro.triggerKey)
-            );
-
-            properties.setProperty(
-                    key + "random",
-                    Boolean.toString(macro.randomDelay)
-            );
-
-            properties.setProperty(
-                    key + "min",
-                    Double.toString(macro.minDelayMs)
-            );
-
-            properties.setProperty(
-                    key + "max",
-                    Double.toString(macro.maxDelayMs)
-            );
-
-            properties.setProperty(
-                    key + "repeat",
-                    Boolean.toString(macro.repeat)
-            );
-
-            properties.setProperty(
-                    key + "actions",
-                    String.join(",", macro.actions)
-            );
+            properties.setProperty(key + "name", macro.name);
+            properties.setProperty(key + "trigger",
+                    Integer.toString(macro.triggerKey));
+            properties.setProperty(key + "random",
+                    Boolean.toString(macro.randomDelay));
+            properties.setProperty(key + "min",
+                    Double.toString(macro.minDelayMs));
+            properties.setProperty(key + "max",
+                    Double.toString(macro.maxDelayMs));
+            properties.setProperty(key + "repeat",
+                    Boolean.toString(macro.repeat));
+            properties.setProperty(key + "actions",
+                    String.join(",", macro.actions));
         }
 
         try {
-
             Files.createDirectories(CONFIG.getParent());
 
-            try (OutputStream out =
-                         Files.newOutputStream(CONFIG)) {
-
-                properties.store(
-                        out,
-                        "Gamma Utility Configuration"
-                );
+            try (OutputStream out = Files.newOutputStream(CONFIG)) {
+                properties.store(out, "Gamma Utility Configuration");
             }
-
         } catch (Exception e) {
-
             e.printStackTrace();
         }
     }
 
-    // --------------------------------------------------
     // LOAD CONFIG
-    // --------------------------------------------------
 
     private static void loadConfig() {
-
-        if (!Files.exists(CONFIG)) {
-            return;
-        }
+        if (!Files.exists(CONFIG)) return;
 
         Properties properties = new Properties();
 
-        try (InputStream in =
-                     Files.newInputStream(CONFIG)) {
-
+        try (InputStream in = Files.newInputStream(CONFIG)) {
             properties.load(in);
-
-            gammaEnabled = Boolean.parseBoolean(
-                    properties.getProperty(
-                            "gammaEnabled",
-                            "false"
-                    )
-            );
 
             int count = Math.max(
                     0,
                     Math.min(
                             100,
                             Integer.parseInt(
-                                    properties.getProperty(
-                                            "macro.count",
-                                            "0"
-                                    )
+                                    properties.getProperty("macro.count", "0")
                             )
                     )
             );
 
             for (int i = 0; i < count; i++) {
-
                 String key = "macro." + i + ".";
 
                 MacroProfile macro = new MacroProfile(
@@ -444,57 +315,36 @@ public final class GammaUtilityClient implements ClientModInitializer {
                 );
 
                 macro.triggerKey = Integer.parseInt(
-                        properties.getProperty(
-                                key + "trigger",
-                                "82"
-                        )
+                        properties.getProperty(key + "trigger", "82")
                 );
 
                 macro.randomDelay = Boolean.parseBoolean(
-                        properties.getProperty(
-                                key + "random",
-                                "false"
-                        )
+                        properties.getProperty(key + "random", "false")
                 );
 
                 macro.minDelayMs = Math.max(
                         0.5,
                         Double.parseDouble(
-                                properties.getProperty(
-                                        key + "min",
-                                        "150"
-                                )
+                                properties.getProperty(key + "min", "150")
                         )
                 );
 
                 macro.maxDelayMs = Math.max(
                         macro.minDelayMs,
                         Double.parseDouble(
-                                properties.getProperty(
-                                        key + "max",
-                                        "500"
-                                )
+                                properties.getProperty(key + "max", "500")
                         )
                 );
 
                 macro.repeat = Boolean.parseBoolean(
-                        properties.getProperty(
-                                key + "repeat",
-                                "false"
-                        )
+                        properties.getProperty(key + "repeat", "false")
                 );
 
-                String actions = properties.getProperty(
-                        key + "actions",
-                        ""
-                );
+                String actions = properties.getProperty(key + "actions", "");
 
                 if (!actions.isBlank()) {
-
                     for (String action : actions.split(",")) {
-
                         if (action.matches("[KM]:-?\\d+")) {
-
                             macro.actions.add(action);
                         }
                     }
@@ -504,26 +354,20 @@ public final class GammaUtilityClient implements ClientModInitializer {
             }
 
         } catch (Exception e) {
-
             e.printStackTrace();
         }
     }
 
-    // --------------------------------------------------
     // KEY NAMES
-    // --------------------------------------------------
 
     private static String keyName(int code) {
-
         String name = GLFW.glfwGetKeyName(code, 0);
 
         if (name != null) {
-
             return name.toUpperCase();
         }
 
         return switch (code) {
-
             case GLFW.GLFW_KEY_SPACE -> "SPACE";
             case GLFW.GLFW_KEY_LEFT_SHIFT -> "LEFT SHIFT";
             case GLFW.GLFW_KEY_RIGHT_SHIFT -> "RIGHT SHIFT";
@@ -535,17 +379,13 @@ public final class GammaUtilityClient implements ClientModInitializer {
             case GLFW.GLFW_KEY_ESCAPE -> "ESC";
             case GLFW.GLFW_KEY_TAB -> "TAB";
             case GLFW.GLFW_KEY_BACKSPACE -> "BACKSPACE";
-
             default -> "KEY " + code;
         };
     }
 
-    // --------------------------------------------------
     // MACRO PROFILE
-    // --------------------------------------------------
 
     private static final class MacroProfile {
-
         String name;
 
         int triggerKey = GLFW.GLFW_KEY_R;
@@ -556,20 +396,16 @@ public final class GammaUtilityClient implements ClientModInitializer {
         double maxDelayMs = 500.0;
 
         boolean repeat = false;
-
         boolean triggerWasDown = false;
 
         final List<String> actions = new ArrayList<>();
 
         MacroProfile(String name) {
-
             this.name = name;
         }
     }
 
-    // --------------------------------------------------
-    // MACRO STUDIO SCREEN
-    // --------------------------------------------------
+    // MACRO STUDIO
 
     private static final class MacroStudioScreen extends Screen {
 
@@ -599,34 +435,24 @@ public final class GammaUtilityClient implements ClientModInitializer {
         private int recordH;
 
         MacroStudioScreen() {
-
             super(Text.literal("Gamma Utility - Macro Studio"));
         }
 
-        // --------------------------------------------------
-        // INITIALIZE GUI
-        // --------------------------------------------------
-
         @Override
         protected void init() {
-
             clearChildren();
 
             panelW = Math.min(760, width - 32);
-
             panelH = editing == null ? 430 : 440;
 
             panelX = (width - panelW) / 2;
             panelY = (height - panelH) / 2;
 
             if (editing == null) {
-
                 int y = panelY + 88;
 
                 for (int i = 0; i < MACROS.size(); i++) {
-
                     final int index = i;
-
                     int cardY = y + i * 62;
 
                     addDrawableChild(
@@ -645,11 +471,8 @@ public final class GammaUtilityClient implements ClientModInitializer {
                             ButtonWidget.builder(
                                     Text.literal("DELETE"),
                                     b -> {
-
                                         MACROS.remove(index);
-
                                         saveConfig();
-
                                         init();
                                     }
                             ).dimensions(
@@ -665,11 +488,9 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         ButtonWidget.builder(
                                 Text.literal("＋ CREATE MACRO"),
                                 b -> {
-
                                     editing = new MacroProfile(
                                             "Macro " + (MACROS.size() + 1)
                                     );
-
                                     init();
                                 }
                         ).dimensions(
@@ -681,7 +502,6 @@ public final class GammaUtilityClient implements ClientModInitializer {
                 );
 
             } else {
-
                 int y = panelY + 78;
 
                 nameField = new TextFieldWidget(
@@ -695,10 +515,8 @@ public final class GammaUtilityClient implements ClientModInitializer {
 
                 nameField.setMaxLength(32);
                 nameField.setText(editing.name);
-
                 addDrawableChild(nameField);
 
-                // RECORDING BUTTON
                 addDrawableChild(
                         ButtonWidget.builder(
                                 Text.literal(
@@ -707,9 +525,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                                                 : "START RECORDING"
                                 ),
                                 b -> {
-
                                     recording = !recording;
-
                                     status = recording
                                             ? "RECORDING // USE THE INPUT AREA"
                                             : "RECORDING STOPPED";
@@ -734,9 +550,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         ButtonWidget.builder(
                                 Text.literal("REMOVE LAST"),
                                 b -> {
-
                                     if (!editing.actions.isEmpty()) {
-
                                         editing.actions.remove(
                                                 editing.actions.size() - 1
                                         );
@@ -750,13 +564,11 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         ).build()
                 );
 
-                // INPUT RECORDING AREA
                 recordX = panelX + 22;
                 recordY = y + 78;
                 recordW = panelW - 44;
                 recordH = 72;
 
-                // DELAY FIELDS
                 minField = new TextFieldWidget(
                         textRenderer,
                         panelX + 22,
@@ -766,10 +578,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         Text.literal("Minimum delay")
                 );
 
-                minField.setText(
-                        Double.toString(editing.minDelayMs)
-                );
-
+                minField.setText(Double.toString(editing.minDelayMs));
                 addDrawableChild(minField);
 
                 maxField = new TextFieldWidget(
@@ -781,13 +590,9 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         Text.literal("Maximum delay")
                 );
 
-                maxField.setText(
-                        Double.toString(editing.maxDelayMs)
-                );
-
+                maxField.setText(Double.toString(editing.maxDelayMs));
                 addDrawableChild(maxField);
 
-                // RANDOM / SINGLE
                 addDrawableChild(
                         ButtonWidget.builder(
                                 Text.literal(
@@ -796,10 +601,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                                                 : "SPEED: SINGLE"
                                 ),
                                 b -> {
-
-                                    editing.randomDelay =
-                                            !editing.randomDelay;
-
+                                    editing.randomDelay = !editing.randomDelay;
                                     b.setMessage(
                                             Text.literal(
                                                     editing.randomDelay
@@ -816,7 +618,6 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         ).build()
                 );
 
-                // REPEAT / ONCE
                 addDrawableChild(
                         ButtonWidget.builder(
                                 Text.literal(
@@ -825,9 +626,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                                                 : "REPEAT: ONCE"
                                 ),
                                 b -> {
-
                                     editing.repeat = !editing.repeat;
-
                                     b.setMessage(
                                             Text.literal(
                                                     editing.repeat
@@ -844,16 +643,12 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         ).build()
                 );
 
-                // ACTIVATION KEY
                 addDrawableChild(
                         ButtonWidget.builder(
                                 Text.literal("SET ACTIVATION KEY"),
                                 b -> {
-
                                     waitingForTrigger = true;
-
                                     recording = false;
-
                                     status = "PRESS A KEY FOR ACTIVATION";
                                 }
                         ).dimensions(
@@ -864,7 +659,6 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         ).build()
                 );
 
-                // DONE
                 addDrawableChild(
                         ButtonWidget.builder(
                                 Text.literal("DONE ✓"),
@@ -877,17 +671,13 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         ).build()
                 );
 
-                // CANCEL
                 addDrawableChild(
                         ButtonWidget.builder(
                                 Text.literal("CANCEL"),
                                 b -> {
-
                                     recording = false;
                                     waitingForTrigger = false;
-
                                     editing = null;
-
                                     init();
                                 }
                         ).dimensions(
@@ -900,27 +690,14 @@ public final class GammaUtilityClient implements ClientModInitializer {
             }
         }
 
-        // --------------------------------------------------
-        // EDIT MACRO
-        // --------------------------------------------------
-
         private void editMacro(MacroProfile macro) {
-
             editing = macro;
-
             recording = false;
-
             init();
         }
 
-        // --------------------------------------------------
-        // SAVE MACRO
-        // --------------------------------------------------
-
         private void finishEdit() {
-
             try {
-
                 recording = false;
 
                 editing.name = nameField.getText().isBlank()
@@ -929,90 +706,62 @@ public final class GammaUtilityClient implements ClientModInitializer {
 
                 editing.minDelayMs = Math.max(
                         0.5,
-                        Double.parseDouble(
-                                minField.getText().trim()
-                        )
+                        Double.parseDouble(minField.getText().trim())
                 );
 
                 editing.maxDelayMs = Math.max(
                         editing.minDelayMs,
-                        Double.parseDouble(
-                                maxField.getText().trim()
-                        )
+                        Double.parseDouble(maxField.getText().trim())
                 );
 
                 if (!MACROS.contains(editing)) {
-
                     MACROS.add(editing);
                 }
 
                 saveConfig();
-
                 editing = null;
-
                 status = "MACRO SAVED";
-
                 init();
 
             } catch (NumberFormatException e) {
-
                 status = "INVALID DELAY // ENTER NUMBERS";
             }
         }
 
-        // --------------------------------------------------
         // KEYBOARD RECORDING
-        // --------------------------------------------------
 
         @Override
         public boolean keyPressed(KeyInput input) {
-
             int key = input.key();
 
             if (waitingForTrigger) {
-
                 if (key != GLFW.GLFW_KEY_ESCAPE) {
-
                     editing.triggerKey = key;
-
                     status = "ACTIVATION KEY // " + keyName(key);
                 }
 
                 waitingForTrigger = false;
-
                 return true;
             }
 
             if (recording) {
-
                 if (key == GLFW.GLFW_KEY_ESCAPE) {
-
                     recording = false;
-
                     status = "RECORDING STOPPED";
-
                     return true;
                 }
 
                 editing.actions.add("K:" + key);
-
                 status = "KEY ADDED // " + keyName(key);
-
                 return true;
             }
 
             if (key == GLFW.GLFW_KEY_ESCAPE) {
-
                 if (editing != null) {
-
                     recording = false;
-
                     editing = null;
-
                     init();
-
                 } else {
-
                     close();
                 }
 
@@ -1022,16 +771,13 @@ public final class GammaUtilityClient implements ClientModInitializer {
             return super.keyPressed(input);
         }
 
-        // --------------------------------------------------
-        // MOUSE RECORDING
-        // --------------------------------------------------
+        // FIXED MOUSE CLICK METHOD FOR 1.21.11
 
         @Override
-        public boolean mouseClicked(
-                double mouseX,
-                double mouseY,
-                int button
-        ) {
+        public boolean mouseClicked(Click click, boolean doubled) {
+            double mouseX = click.x();
+            double mouseY = click.y();
+            int button = click.button();
 
             if (recording
                     && editing != null
@@ -1051,16 +797,10 @@ public final class GammaUtilityClient implements ClientModInitializer {
                 return true;
             }
 
-            return super.mouseClicked(
-                    mouseX,
-                    mouseY,
-                    button
-            );
+            return super.mouseClicked(click, doubled);
         }
 
-        // --------------------------------------------------
         // GUI RENDER
-        // --------------------------------------------------
 
         @Override
         public void render(
@@ -1069,135 +809,91 @@ public final class GammaUtilityClient implements ClientModInitializer {
                 int mouseY,
                 float delta
         ) {
-
-            c.fill(
-                    0,
-                    0,
-                    width,
-                    height,
-                    0x99030610
-            );
+            c.fill(0, 0, width, height, 0x99030610);
 
             int x = panelX;
             int y = panelY;
             int w = panelW;
             int h = panelH;
 
-            // PANEL BORDER
             c.fill(
-                    x - 2,
-                    y - 2,
-                    x + w + 2,
-                    y + h + 2,
+                    x - 2, y - 2,
+                    x + w + 2, y + h + 2,
                     0xFF6E20D8
             );
 
-            // PANEL BACKGROUND
-            c.fill(
-                    x,
-                    y,
-                    x + w,
-                    y + h,
-                    PANEL
-            );
+            c.fill(x, y, x + w, y + h, PANEL);
 
-            // HEADER
             c.fill(
-                    x + 1,
-                    y + 1,
-                    x + w - 1,
-                    y + 58,
+                    x + 1, y + 1,
+                    x + w - 1, y + 58,
                     0xFF17102A
             );
 
             c.fill(
-                    x + 1,
-                    y + 56,
-                    x + w - 1,
-                    y + 59,
+                    x + 1, y + 56,
+                    x + w - 1, y + 59,
                     PURPLE
             );
 
             c.fill(
-                    x + 20,
-                    y + 16,
-                    x + 25,
-                    y + 43,
+                    x + 20, y + 16,
+                    x + 25, y + 43,
                     PURPLE
             );
 
             c.drawTextWithShadow(
                     textRenderer,
                     Text.literal("GAMMA UTILITY"),
-                    x + 38,
-                    y + 13,
+                    x + 38, y + 13,
                     BRIGHT
             );
 
             c.drawTextWithShadow(
                     textRenderer,
                     Text.literal("MACRO STUDIO // CUSTOM INPUT SEQUENCES"),
-                    x + 38,
-                    y + 31,
+                    x + 38, y + 31,
                     0xFFB7A1D8
             );
 
             if (editing == null) {
-
-                // MACRO LIST
                 c.drawTextWithShadow(
                         textRenderer,
                         Text.literal("YOUR MACROS"),
-                        x + 22,
-                        y + 70,
+                        x + 22, y + 70,
                         PURPLE
                 );
 
                 if (MACROS.isEmpty()) {
-
                     c.drawTextWithShadow(
                             textRenderer,
                             Text.literal("No macros yet. Create your first macro below."),
-                            x + 22,
-                            y + 103,
+                            x + 22, y + 103,
                             BRIGHT
                     );
-
                 } else {
-
                     for (int i = 0; i < MACROS.size(); i++) {
-
                         MacroProfile macro = MACROS.get(i);
-
                         int cy = y + 88 + i * 62;
 
-                        if (cy > y + h - 60) {
-                            break;
-                        }
+                        if (cy > y + h - 60) break;
 
                         c.fill(
-                                x + 18,
-                                cy,
-                                x + w - 18,
-                                cy + 50,
+                                x + 18, cy,
+                                x + w - 18, cy + 50,
                                 0xFF171329
                         );
 
                         c.fill(
-                                x + 18,
-                                cy,
-                                x + 22,
-                                cy + 50,
+                                x + 18, cy,
+                                x + 22, cy + 50,
                                 PURPLE
                         );
 
                         c.drawTextWithShadow(
                                 textRenderer,
-                                Text.literal(
-                                        (i + 1) + " // " + macro.name
-                                ),
-                                x + 34,
-                                cy + 9,
+                                Text.literal((i + 1) + " // " + macro.name),
+                                x + 34, cy + 9,
                                 BRIGHT
                         );
 
@@ -1210,8 +906,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                                                 + "  •  "
                                                 + (macro.repeat ? "REPEAT" : "ONCE")
                                 ),
-                                x + 34,
-                                cy + 27,
+                                x + 34, cy + 27,
                                 0xFFB7A1D8
                         );
                     }
@@ -1220,14 +915,11 @@ public final class GammaUtilityClient implements ClientModInitializer {
                 c.drawTextWithShadow(
                         textRenderer,
                         Text.literal("＋ ADD ANOTHER MACRO"),
-                        x + 22,
-                        y + h - 43,
+                        x + 22, y + h - 43,
                         PURPLE
                 );
 
             } else {
-
-                // EDITOR HEADER
                 c.drawTextWithShadow(
                         textRenderer,
                         Text.literal(
@@ -1235,34 +927,26 @@ public final class GammaUtilityClient implements ClientModInitializer {
                                         + editing.actions.size()
                                         + " ACTIONS"
                         ),
-                        x + 22,
-                        y + 70,
+                        x + 22, y + 70,
                         PURPLE
                 );
 
-                // RECORDING AREA TITLE
                 c.drawTextWithShadow(
                         textRenderer,
                         Text.literal("INPUT RECORDING AREA"),
-                        x + 22,
-                        y + 158,
+                        x + 22, y + 158,
                         0xFFB7A1D8
                 );
 
-                // RECORDING AREA
                 c.fill(
-                        recordX,
-                        recordY,
-                        recordX + recordW,
-                        recordY + recordH,
+                        recordX, recordY,
+                        recordX + recordW, recordY + recordH,
                         0xFF171329
                 );
 
                 c.fill(
-                        recordX,
-                        recordY,
-                        recordX + 3,
-                        recordY + recordH,
+                        recordX, recordY,
+                        recordX + 3, recordY + recordH,
                         recording ? 0xFF62E6A8 : PURPLE
                 );
 
@@ -1278,8 +962,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                 c.drawTextWithShadow(
                         textRenderer,
                         Text.literal(sequence),
-                        recordX + 12,
-                        recordY + 12,
+                        recordX + 12, recordY + 12,
                         BRIGHT
                 );
 
@@ -1290,25 +973,21 @@ public final class GammaUtilityClient implements ClientModInitializer {
                                         ? "● RECORDING ACTIVE"
                                         : "RECORDING INACTIVE"
                         ),
-                        recordX + 12,
-                        recordY + 43,
+                        recordX + 12, recordY + 43,
                         recording ? 0xFF62E6A8 : 0xFFB7A1D8
                 );
 
-                // DELAY LABELS
                 c.drawTextWithShadow(
                         textRenderer,
                         Text.literal("MIN DELAY (MS)"),
-                        x + 22,
-                        y + 252,
+                        x + 22, y + 252,
                         0xFFB7A1D8
                 );
 
                 c.drawTextWithShadow(
                         textRenderer,
                         Text.literal("MAX DELAY (MS)"),
-                        x + 150,
-                        y + 252,
+                        x + 150, y + 252,
                         0xFFB7A1D8
                 );
 
@@ -1317,8 +996,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         Text.literal(
                                 "MIN SETTING: 0.5 ms  •  TICK PLAYBACK: ABOUT 50 ms"
                         ),
-                        x + 22,
-                        y + 295,
+                        x + 22, y + 295,
                         0xFFB7A1D8
                 );
 
@@ -1327,8 +1005,7 @@ public final class GammaUtilityClient implements ClientModInitializer {
                         Text.literal(
                                 "ACTIVATION: " + keyName(editing.triggerKey)
                         ),
-                        x + 22,
-                        y + 320,
+                        x + 22, y + 320,
                         BRIGHT
                 );
             }
@@ -1336,41 +1013,25 @@ public final class GammaUtilityClient implements ClientModInitializer {
             c.drawTextWithShadow(
                     textRenderer,
                     Text.literal("STATUS // " + status),
-                    x + 22,
-                    y + h - 18,
+                    x + 22, y + h - 18,
                     0xFF62E6A8
             );
 
-            super.render(
-                    c,
-                    mouseX,
-                    mouseY,
-                    delta
-            );
+            super.render(c, mouseX, mouseY, delta);
         }
 
-        // --------------------------------------------------
-        // FORMAT ACTION
-        // --------------------------------------------------
-
         private static String formatAction(String action) {
-
             String[] parts = action.split(":", 2);
 
-            if (parts.length != 2) {
-                return action;
-            }
+            if (parts.length != 2) return action;
 
             int code = Integer.parseInt(parts[1]);
 
             if (parts[0].equals("M")) {
-
                 return switch (code) {
-
                     case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "LEFT CLICK";
                     case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "RIGHT CLICK";
                     case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "MIDDLE CLICK";
-
                     default -> "MOUSE " + code;
                 };
             }
@@ -1380,7 +1041,6 @@ public final class GammaUtilityClient implements ClientModInitializer {
 
         @Override
         public boolean shouldPause() {
-
             return false;
         }
     }
